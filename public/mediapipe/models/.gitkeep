@@ -1,0 +1,1 @@
+# 运行 pnpm run prepare:mediapipe 自动下载 hand_landmarker.task 到此目录
