@@ -4,7 +4,28 @@
 
 常态下展示一棵矗立在极光星穹雪夜中的 3D 发光粒子圣诞树，树身螺旋悬挂着 3D 拍立得相框；开启本地摄像头后，可通过手势将整棵圣诞树挥散为满空飘浮的星云相片海，并支持移动手掌环绕视角、双指捏合抓取放大单张相片、握拳重新聚拢还原圣诞树。
 
-![Christmas Photo Tree 实景预览](./docs/preview.png)
+## 动态效果演示
+
+> 完整交互闭环：圣诞树常态 -> 挥散为飘散相片云 -> 旋转浏览 -> 单张拍立得特写 -> 聚拢还原圣诞树（也可点击查看 [高清 MP4 视频版](./docs/demo.mp4)）。
+
+![Christmas Photo Tree 动态演示](./docs/demo.gif)
+
+## 多场景效果截图
+
+| 圣诞树常态（极光星穹雪夜） | 挥散态（空中飘散相片云） |
+| --- | --- |
+| ![圣诞树常态](./docs/preview.png) | ![空中飘散相片云](./docs/preview-scattered.png) |
+
+| 单张相片 3D 拍立得特写 | 相片管理与本地导入抽屉 |
+| --- | --- |
+| ![相片特写模式](./docs/preview-inspect.png) | ![相片管理抽屉](./docs/preview-drawer.png) |
+
+<details>
+<summary>展开查看：手势与快捷键交互指南弹窗</summary>
+
+![手势与交互指南](./docs/preview-guide.png)
+
+</details>
 
 ## 核心特性
 
@@ -79,7 +100,14 @@ christmas-photo-tree/
 │   │   └── __tests__/            # IndexedDB 存储单元测试
 │   ├── types/                    # 领域类型定义
 │   └── vision/                   # 摄像头采集、MediaPipe 封装与 21 点骨架绘制
-└── docs/preview.png              # 实景预览图
+└── docs/                         # 动态 GIF、高清演示视频与多场景效果图
+    ├── demo.gif
+    ├── demo.mp4
+    ├── preview.png
+    ├── preview-scattered.png
+    ├── preview-inspect.png
+    ├── preview-drawer.png
+    └── preview-guide.png
 ```
 
 ## 开发与测试命令
