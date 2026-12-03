@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computePhotoScatterSlots,
   computePhotoTreeSlots,
+  generateBaubleSlots,
   generateTreeParticles,
   getTreeRadiusAtHeight,
   TREE_METRICS,
@@ -96,6 +97,17 @@ describe('3D 布局算法 (layout.ts)', () => {
       expect(r).toBeGreaterThan(2.0);
       expect(slot.position.y).toBeGreaterThan(-3.5);
       expect(slot.position.y).toBeLessThan(3.5);
+    }
+  });
+
+  it('3D 装饰球槽位数量与坐标均有效且覆盖树体及挥散空间', () => {
+    const baubles = generateBaubleSlots(88);
+    expect(baubles).toHaveLength(88);
+    for (const b of baubles) {
+      expect(Number.isFinite(b.treePosition.x)).toBe(true);
+      expect(Number.isFinite(b.scatterPosition.z)).toBe(true);
+      expect(b.radius).toBeGreaterThan(0.05);
+      expect(Math.hypot(b.scatterPosition.x, b.scatterPosition.z)).toBeGreaterThan(4.5);
     }
   });
 });

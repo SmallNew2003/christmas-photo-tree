@@ -1,5 +1,56 @@
 import * as THREE from 'three';
-import { generateTreeParticles, TREE_METRICS } from '@/core/layout';
+import {
+  type BaubleSlot,
+  generateBaubleSlots,
+  generateTreeParticles,
+  getTreeRadiusAtHeight,
+  TREE_METRICS,
+} from '@/core/layout';
+
+const CORE_VERTEX = /* glsl */ `
+  varying vec3 vNormalDir;
+  varying vec3 vViewDir;
+  varying float vHeightNorm;
+
+  void main() {
+    vHeightNorm = uv.y;
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vNormalDir = normalize(mat3(modelMatrix) * normal);
+    vViewDir = normalize(cameraPosition - worldPos.xyz);
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+  }
+`;
+
+const CORE_FRAGMENT = /* glsl */ `
+  uniform float uTime;
+  uniform float uMorph;
+  varying vec3 vNormalDir;
+  varying vec3 vViewDir;
+  varying float vHeightNorm;
+
+  void main() {
+    float fade = 1.0 - smoothstep(0.0, 0.48, uMorph);
+    if (fade < 0.005) discard;
+
+    // 柔和菲涅尔边缘光，让树冠内部饱满深邃而外缘泛起冷杉柔光
+    float ndotv = clamp(abs(dot(normalize(vNormalDir), normalize(vViewDir))), 0.0, 1.0);
+    float rim = pow(1.0 - ndotv, 2.2);
+
+    // 配合 8 层松枝的明暗层次带
+    float tierShade = 0.78 + 0.22 * sin(vHeightNorm * 50.265);
+    vec3 deepSpruce = vec3(0.008, 0.052, 0.042);
+    vec3 richEmerald = vec3(0.024, 0.135, 0.095);
+    vec3 warmCrown = vec3(0.18, 0.15, 0.055);
+
+    vec3 col = mix(deepSpruce, richEmerald, vHeightNorm * 0.72 + rim * 0.45) * tierShade;
+    // 顶部受星光映照、内部泛起隐约暖意
+    col += warmCrown * pow(vHeightNorm, 2.4) * (0.55 + 0.15 * sin(uTime * 1.8));
+    col += vec3(0.04, 0.24, 0.18) * rim * 0.52;
+
+    float alpha = mix(0.68, 0.24, rim) * fade * smoothstep(0.0, 0.06, vHeightNorm);
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
 
 const VERTEX_SHADER = /* glsl */ `
   attribute vec3 aScatterPos;
@@ -18,13 +69,11 @@ const VERTEX_SHADER = /* glsl */ `
   varying float vKind;
 
   void main() {
-    // 缓动曲线让聚拢与挥散拥有丝滑加减速
     float m = smoothstep(0.0, 1.0, uMorph);
-
     vec3 basePos = mix(position, aScatterPos, m);
 
-    // 过渡过程中叠加优雅的螺旋漩涡位移
-    float swirlAngle = sin(m * 3.14159265) * (1.75 + 0.35 * sin(aPhase));
+    // 挥散与聚拢时的华丽螺旋星云漩涡
+    float swirlAngle = sin(m * 3.14159265) * (1.85 + 0.35 * sin(aPhase));
     float cs = cos(swirlAngle);
     float sn = sin(swirlAngle);
     vec2 spunXZ = vec2(
@@ -47,13 +96,18 @@ const VERTEX_SHADER = /* glsl */ `
     vec4 mvPosition = modelViewMatrix * vec4(basePos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    float twinkleSpeed = aKind > 1.5 ? 3.2 : (aKind > 0.5 ? 2.1 : 1.1);
-    float twinkle = 0.68 + 0.32 * sin(uTime * twinkleSpeed + aPhase * 3.0);
+    float hNorm = clamp((position.y + 3.55) / 7.55, 0.0, 1.0);
+    // 金色丝带叠加沿树身流动的跑马灯波纹，彩灯独立呼吸闪烁
+    float waveChase = aKind > 0.5 && aKind < 1.5
+      ? (0.55 + 0.45 * sin(uTime * 3.2 - hNorm * 16.0 + aPhase))
+      : 1.0;
+    float twinkleSpeed = aKind > 1.5 ? 3.5 : (aKind > 0.5 ? 2.2 : 1.15);
+    float twinkle = (0.64 + 0.36 * sin(uTime * twinkleSpeed + aPhase * 3.2)) * waveChase;
 
-    float sizeScale = mix(1.0, 1.38, m);
-    float kindSizeBoost = aKind > 1.5 ? 1.35 : (aKind > 0.5 ? 1.05 : 0.78);
-    float pointSize = aSize * kindSizeBoost * sizeScale * (0.85 + 0.25 * twinkle) * uPixelRatio * (24.0 / max(2.0, -mvPosition.z));
-    gl_PointSize = clamp(pointSize, 1.4, 24.0);
+    float sizeScale = mix(1.0, 1.32, m);
+    float kindSizeBoost = aKind > 1.5 ? 1.48 : (aKind > 0.5 ? 1.14 : 0.86);
+    float pointSize = aSize * kindSizeBoost * sizeScale * (0.86 + 0.28 * twinkle) * uPixelRatio * (27.0 / max(2.0, -mvPosition.z));
+    gl_PointSize = clamp(pointSize, 1.6, 28.0);
 
     vColor = aColor;
     vTwinkle = twinkle;
@@ -71,16 +125,16 @@ const FRAGMENT_SHADER = /* glsl */ `
     float d = length(uv);
     if (d > 0.5) discard;
 
-    // 精致星点核心 + 柔和微晕，避免大量松针粒子叠加过曝成纯白
-    float core = exp(-d * d * 28.0);
-    float halo = smoothstep(0.5, 0.0, d) * 0.42;
+    float core = exp(-d * d * 26.0);
+    float halo = smoothstep(0.5, 0.0, d) * 0.46;
     float shape = clamp(core + halo, 0.0, 1.0);
 
-    float brightness = vKind > 1.5 ? 1.12 : (vKind > 0.5 ? 0.86 : 0.42);
-    float alphaGain = vKind > 1.5 ? 0.82 : (vKind > 0.5 ? 0.56 : 0.26);
-    float hotCore = vKind > 1.5 ? 0.22 : (vKind > 0.5 ? 0.12 : 0.02);
+    // 松针保持高饱和丰润翠绿不发白；金色丝带与彩色灯珠璀璨绚烂
+    float brightness = vKind > 1.5 ? 1.32 : (vKind > 0.5 ? 0.96 : 0.42);
+    float alphaGain = vKind > 1.5 ? 0.88 : (vKind > 0.5 ? 0.62 : 0.24);
+    float hotCore = vKind > 1.5 ? 0.26 : (vKind > 0.5 ? 0.14 : 0.01);
 
-    vec3 finalColor = vColor * brightness * (0.82 + 0.28 * vTwinkle) + vec3(core * hotCore);
+    vec3 finalColor = vColor * brightness * (0.80 + 0.34 * vTwinkle) + vec3(core * hotCore);
 
     gl_FragColor = vec4(finalColor, shape * alphaGain);
   }
@@ -94,9 +148,9 @@ function createRadialGlowTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
-    grad.addColorStop(0, 'rgba(255, 248, 210, 1)');
-    grad.addColorStop(0.28, 'rgba(255, 214, 118, 0.72)');
-    grad.addColorStop(0.65, 'rgba(255, 178, 72, 0.18)');
+    grad.addColorStop(0, 'rgba(255, 250, 220, 1)');
+    grad.addColorStop(0.26, 'rgba(255, 214, 118, 0.78)');
+    grad.addColorStop(0.62, 'rgba(255, 178, 72, 0.22)');
     grad.addColorStop(1, 'rgba(255, 178, 72, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
@@ -106,13 +160,39 @@ function createRadialGlowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * 构造匹配分层松枝轮廓的内部体积树冠几何体（LatheGeometry），让树体丰盈立体
+ */
+function createVolumetricCoreGeometry(): THREE.LatheGeometry {
+  const segments = 32;
+  const profile: THREE.Vector2[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const hNorm = i / segments;
+    const r = i === segments ? 0.02 : getTreeRadiusAtHeight(hNorm) * 0.86;
+    const y = TREE_METRICS.bottomY + hNorm * TREE_METRICS.height;
+    profile.push(new THREE.Vector2(r, y));
+  }
+  return new THREE.LatheGeometry(profile, 40);
+}
+
 export class ParticleTree {
   readonly group = new THREE.Group();
+
+  private readonly coreMesh: THREE.Mesh;
+  private readonly coreGeometry: THREE.LatheGeometry;
+  private readonly coreMaterial: THREE.ShaderMaterial;
 
   private readonly points: THREE.Points;
   private readonly geometry: THREE.BufferGeometry;
   private readonly material: THREE.ShaderMaterial;
 
+  private readonly baubleSlots: BaubleSlot[];
+  private readonly baubleMesh: THREE.InstancedMesh;
+  private readonly baubleGeometry: THREE.SphereGeometry;
+  private readonly baubleMaterial: THREE.MeshStandardMaterial;
+  private readonly dummyObj = new THREE.Object3D();
+
+  private readonly innerWarmLight: THREE.PointLight;
   private readonly starGroup = new THREE.Group();
   private readonly starLight: THREE.PointLight;
   private readonly starGlowTexture: THREE.CanvasTexture;
@@ -126,7 +206,25 @@ export class ParticleTree {
   private morphValue = 0;
   private burstValue = 0;
 
-  constructor(particleCount = 15500) {
+  constructor(particleCount = 28000) {
+    // 1. 柔和深松绿内部体积树冠（消除树身镂空单薄感）
+    this.coreGeometry = createVolumetricCoreGeometry();
+    this.coreMaterial = new THREE.ShaderMaterial({
+      vertexShader: CORE_VERTEX,
+      fragmentShader: CORE_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.FrontSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uMorph: { value: 0 },
+      },
+    });
+    this.coreMesh = new THREE.Mesh(this.coreGeometry, this.coreMaterial);
+    this.coreMesh.renderOrder = 8;
+    this.group.add(this.coreMesh);
+
+    // 2. 28,000 粒丰盈粒子圣诞树（翠绿松针 + 流动四股金带 + 宝石彩灯）
     const buffers = generateTreeParticles(particleCount);
 
     this.geometry = new THREE.BufferGeometry();
@@ -159,62 +257,108 @@ export class ParticleTree {
     this.points.renderOrder = 10;
     this.group.add(this.points);
 
-    // 树顶星芒装置
+    // 3. 88 颗 3D 金属质感装饰球（InstancedMesh，随圣诞树一起挥散与聚拢）
+    this.baubleSlots = generateBaubleSlots(88);
+    this.baubleGeometry = new THREE.SphereGeometry(1, 16, 12);
+    this.baubleMaterial = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.2,
+      metalness: 0.72,
+      emissive: 0x3b2610,
+      emissiveIntensity: 0.45,
+    });
+    this.baubleMesh = new THREE.InstancedMesh(
+      this.baubleGeometry,
+      this.baubleMaterial,
+      this.baubleSlots.length,
+    );
+    this.baubleMesh.frustumCulled = false;
+    const colorTmp = new THREE.Color();
+    this.baubleSlots.forEach((slot, idx) => {
+      colorTmp.setRGB(slot.color[0], slot.color[1], slot.color[2]);
+      this.baubleMesh.setColorAt(idx, colorTmp);
+    });
+    if (this.baubleMesh.instanceColor) {
+      this.baubleMesh.instanceColor.needsUpdate = true;
+    }
+    this.group.add(this.baubleMesh);
+
+    // 树身内部暖色点光源：照亮立体装饰球与拍立得相框
+    this.innerWarmLight = new THREE.PointLight(0xffcb78, 2.8, 12, 1.5);
+    this.innerWarmLight.position.set(0, 0.2, 0);
+    this.group.add(this.innerWarmLight);
+
+    // 4. 树顶璀璨八芒星装置
     this.starGlowTexture = createRadialGlowTexture();
-    const coreGeo = new THREE.OctahedronGeometry(0.32, 0);
+    const coreGeo = new THREE.OctahedronGeometry(0.36, 0);
     const coreMat = new THREE.MeshStandardMaterial({
-      color: 0xffe9a6,
+      color: 0xfff0b8,
       emissive: 0xffc857,
-      emissiveIntensity: 1.9,
-      roughness: 0.18,
-      metalness: 0.65,
+      emissiveIntensity: 2.1,
+      roughness: 0.15,
+      metalness: 0.7,
     });
     const coreMesh = new THREE.Mesh(coreGeo, coreMat);
     this.starGeometries.push(coreGeo);
     this.starMaterials.push(coreMat);
 
-    const spikeGeo = new THREE.OctahedronGeometry(0.22, 0);
-    spikeGeo.scale(0.45, 2.15, 0.45);
+    const spikeGeo = new THREE.OctahedronGeometry(0.24, 0);
+    spikeGeo.scale(0.42, 2.35, 0.42);
     const spikeMat = new THREE.MeshBasicMaterial({
-      color: 0xfff3c4,
+      color: 0xfff6d2,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.94,
     });
     const spikeA = new THREE.Mesh(spikeGeo, spikeMat);
     const spikeB = new THREE.Mesh(spikeGeo, spikeMat);
     spikeB.rotation.z = Math.PI / 2;
     const spikeC = new THREE.Mesh(spikeGeo, spikeMat);
     spikeC.rotation.x = Math.PI / 2;
-    spikeA.renderOrder = 15;
-    spikeB.renderOrder = 15;
-    spikeC.renderOrder = 15;
+    const spikeD = new THREE.Mesh(spikeGeo, spikeMat);
+    spikeD.rotation.z = Math.PI / 4;
+    spikeD.scale.setScalar(0.68);
+    const spikeE = new THREE.Mesh(spikeGeo, spikeMat);
+    spikeE.rotation.z = -Math.PI / 4;
+    spikeE.scale.setScalar(0.68);
+    for (const sp of [spikeA, spikeB, spikeC, spikeD, spikeE]) {
+      sp.renderOrder = 15;
+    }
     this.starGeometries.push(spikeGeo);
     this.starMaterials.push(spikeMat);
 
     const haloMat = new THREE.SpriteMaterial({
       map: this.starGlowTexture,
-      color: 0xffe49e,
+      color: 0xffe6a6,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.82,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     const haloSprite = new THREE.Sprite(haloMat);
-    haloSprite.scale.set(1.65, 1.65, 1);
+    haloSprite.scale.set(2.05, 2.05, 1);
     haloSprite.renderOrder = 14;
     this.starMaterials.push(haloMat);
 
-    this.starLight = new THREE.PointLight(0xffd782, 2.4, 15, 1.4);
-    this.starGroup.add(coreMesh, spikeA, spikeB, spikeC, haloSprite, this.starLight);
+    this.starLight = new THREE.PointLight(0xffd782, 2.8, 16, 1.4);
+    this.starGroup.add(
+      coreMesh,
+      spikeA,
+      spikeB,
+      spikeC,
+      spikeD,
+      spikeE,
+      haloSprite,
+      this.starLight,
+    );
     this.starGroup.position.set(0, TREE_METRICS.topY + 0.26, 0);
     this.group.add(this.starGroup);
 
-    // 树底微光星环（配合雪地倒影层，仅保留极细的星尘光环边缘）
-    this.groundGeometry = new THREE.RingGeometry(2.75, 3.05, 64);
+    // 5. 树底微光星环
+    this.groundGeometry = new THREE.RingGeometry(2.95, 3.26, 64);
     this.groundMaterial = new THREE.MeshBasicMaterial({
       color: 0xffdf8c,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.18,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
@@ -239,20 +383,59 @@ export class ParticleTree {
     this.morphValue += (targetMorph - this.morphValue) * Math.min(1, dtSec * smoothRate);
     this.burstValue *= Math.exp(-dtSec * 2.4);
 
+    this.coreMaterial.uniforms.uTime.value = elapsedSec;
+    this.coreMaterial.uniforms.uMorph.value = this.morphValue;
+
     this.material.uniforms.uTime.value = elapsedSec;
     this.material.uniforms.uMorph.value = this.morphValue;
     this.material.uniforms.uBurst.value = this.burstValue;
+
+    // 同步更新 88 颗 3D 装饰球的位置（含挥散螺旋过渡与轻柔悬浮）
+    const m = this.morphValue * this.morphValue * (3 - 2 * this.morphValue);
+    const swirlBase = Math.sin(m * Math.PI) * 1.65;
+    for (let i = 0; i < this.baubleSlots.length; i++) {
+      const slot = this.baubleSlots[i];
+      let x = slot.treePosition.x + (slot.scatterPosition.x - slot.treePosition.x) * m;
+      let y = slot.treePosition.y + (slot.scatterPosition.y - slot.treePosition.y) * m;
+      let z = slot.treePosition.z + (slot.scatterPosition.z - slot.treePosition.z) * m;
+
+      if (swirlBase > 0.001) {
+        const ang = swirlBase + Math.sin(slot.phase) * 0.25 * swirlBase;
+        const cs = Math.cos(ang);
+        const sn = Math.sin(ang);
+        const rx = x * cs - z * sn;
+        const rz = x * sn + z * cs;
+        x = rx;
+        z = rz;
+      }
+
+      if (this.burstValue > 0.005) {
+        const len = Math.max(0.01, Math.hypot(slot.scatterPosition.x, slot.scatterPosition.z));
+        x += (slot.scatterPosition.x / len) * this.burstValue * 0.7;
+        z += (slot.scatterPosition.z / len) * this.burstValue * 0.7;
+      }
+
+      y += Math.sin(elapsedSec * 1.1 + slot.phase) * (0.02 + 0.16 * m);
+      const scale = slot.radius * (1 - 0.18 * m + 0.06 * Math.sin(elapsedSec * 2.4 + slot.phase));
+      this.dummyObj.position.set(x, y, z);
+      this.dummyObj.scale.setScalar(scale);
+      this.dummyObj.updateMatrix();
+      this.baubleMesh.setMatrixAt(i, this.dummyObj.matrix);
+    }
+    this.baubleMesh.instanceMatrix.needsUpdate = true;
+
+    this.innerWarmLight.intensity = 2.8 * (1 - this.morphValue * 0.65);
 
     // 树顶星星随挥散态缓慢上升化作北极星
     const baseStarY = TREE_METRICS.topY + 0.26;
     this.starGroup.position.y =
       baseStarY + this.morphValue * 1.35 + Math.sin(elapsedSec * 1.8) * 0.08;
     this.starGroup.rotation.y = elapsedSec * 0.7;
-    const starScale = 1 - this.morphValue * 0.28 + Math.sin(elapsedSec * 3.1) * 0.05;
+    const starScale = 1 - this.morphValue * 0.26 + Math.sin(elapsedSec * 3.1) * 0.055;
     this.starGroup.scale.setScalar(starScale);
-    this.starLight.intensity = 2.4 * (1 - this.morphValue * 0.45);
+    this.starLight.intensity = 2.8 * (1 - this.morphValue * 0.45);
 
-    this.groundMaterial.opacity = Math.max(0, 0.16 * (1 - this.morphValue * 1.35));
+    this.groundMaterial.opacity = Math.max(0, 0.18 * (1 - this.morphValue * 1.35));
   }
 
   getCurrentMorph(): number {
@@ -260,8 +443,12 @@ export class ParticleTree {
   }
 
   dispose(): void {
+    this.coreGeometry.dispose();
+    this.coreMaterial.dispose();
     this.geometry.dispose();
     this.material.dispose();
+    this.baubleGeometry.dispose();
+    this.baubleMaterial.dispose();
     this.starGlowTexture.dispose();
     for (const geo of this.starGeometries) geo.dispose();
     for (const mat of this.starMaterials) mat.dispose();

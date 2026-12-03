@@ -97,17 +97,17 @@ export class SceneEngine {
 
     // 场景实体
     this.backdrop = new WinterBackdrop();
-    this.particleTree = new ParticleTree(15500);
+    this.particleTree = new ParticleTree(28000);
     this.photoCloud = new PhotoCloud();
     this.snowSystem = new SnowSystem(1100);
 
     this.rootGroup.add(this.particleTree.group, this.photoCloud.group);
     this.scene.add(this.backdrop.group, this.rootGroup, this.snowSystem.points);
 
-    // 电影级泛光后处理（提高阈值仅对星芒、彩灯和高光产生柔光）
+    // 电影级泛光后处理（让金色流光带、宝石彩灯与八芒星绽放柔光而不冲白松叶）
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.38, 0.52, 0.68);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.46, 0.58, 0.62);
     this.composer.addPass(this.bloomPass);
 
     this.bindEvents();
