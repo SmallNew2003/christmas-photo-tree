@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronDown, ChevronUp, RefreshCw, Video } from 'lucide-react';
+import { AlertCircle, ChevronDown, ChevronUp, RefreshCw } from 'lucide-react';
 import type { RefObject } from 'react';
 import { useState } from 'react';
 import type { CameraErrorInfo, CameraStatus, GestureKind } from '@/types/scene';
@@ -15,11 +15,11 @@ interface CameraPreviewProps {
 }
 
 const SHORT_GESTURE: Record<GestureKind, string> = {
-  none: '自然手势',
-  open_palm: '张开手掌',
-  swipe_scatter: '挥手挥散',
-  fist: '握拳聚拢',
-  pinch: '双指捏合',
+  none: '跟踪中',
+  open_palm: '张掌',
+  swipe_scatter: '挥散',
+  fist: '握拳',
+  pinch: '捏合',
 };
 
 export function CameraPreview({
@@ -37,49 +37,56 @@ export function CameraPreview({
   const showPreviewBox = status === 'active' || status === 'initializing';
 
   return (
-    <div className="fixed bottom-24 right-4 z-30 sm:bottom-6 sm:right-6">
+    <div className="fixed bottom-24 right-5 z-30 sm:bottom-7 sm:right-7">
       {/* 始终保留隐藏 video 元素，保证点击开启摄像头时 DOM 引用就绪 */}
       <div
         className={
           showPreviewBox
-            ? 'w-52 overflow-hidden rounded-2xl border border-white/15 bg-slate-950/80 shadow-2xl backdrop-blur-xl sm:w-60'
+            ? 'w-48 overflow-hidden rounded-xl border border-white/[0.09] bg-[#070c18]/82 shadow-[0_16px_40px_rgba(0,0,0,0.5)] backdrop-blur-xl sm:w-52'
             : 'pointer-events-none fixed -left-[9999px] h-1 w-1 opacity-0'
         }
       >
         {showPreviewBox && (
-          <div className="flex items-center justify-between border-b border-white/10 px-3 py-1.5 text-xs">
-            <div className="flex items-center gap-1.5 text-slate-200">
-              <Video className="h-3.5 w-3.5 text-emerald-400" />
-              <span>{status === 'initializing' ? '加载手势引擎...' : '手势镜头'}</span>
+          <div className="flex items-center justify-between px-3 py-2 text-[11px]">
+            <div className="flex items-center gap-1.5 text-[#f5f2eb]/85">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  status === 'active' ? 'bg-[#e6d2ad]' : 'bg-[#9aa7bc]/60'
+                }`}
+              />
+              <span>
+                {status === 'initializing'
+                  ? '启动镜头...'
+                  : gestureDetected
+                    ? SHORT_GESTURE[rawGesture]
+                    : '等待手势'}
+              </span>
             </div>
-            <div className="flex items-center gap-2">
-              {status === 'active' && (
-                <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-amber-200">
-                  {gestureDetected ? SHORT_GESTURE[rawGesture] : '未检测到手'}
-                </span>
+            <button
+              type="button"
+              onClick={() => setCollapsed((v) => !v)}
+              aria-label={collapsed ? '展开镜头画面' : '折叠镜头画面'}
+              className="text-[#9aa7bc] transition hover:text-[#f5f2eb]"
+            >
+              {collapsed ? (
+                <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.6} />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.6} />
               )}
-              <button
-                type="button"
-                onClick={() => setCollapsed((v) => !v)}
-                className="text-slate-400 transition hover:text-white"
-                title={collapsed ? '展开画面' : '折叠画面'}
-              >
-                {collapsed ? (
-                  <ChevronUp className="h-4 w-4" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" />
-                )}
-              </button>
-            </div>
+            </button>
           </div>
         )}
 
-        <div className={`relative aspect-[4/3] w-full bg-slate-900 ${collapsed && showPreviewBox ? 'hidden' : 'block'}`}>
+        <div
+          className={`relative aspect-[4/3] w-full bg-[#060a14] ${
+            collapsed && showPreviewBox ? 'hidden' : 'block'
+          }`}
+        >
           <video
             ref={videoRef}
             playsInline
             muted
-            className="h-full w-full -scale-x-100 object-cover opacity-85"
+            className="h-full w-full -scale-x-100 object-cover opacity-80"
           />
           <canvas
             ref={canvasRef}
@@ -91,27 +98,27 @@ export function CameraPreview({
       </div>
 
       {status === 'error' && error && (
-        <div className="w-72 rounded-2xl border border-amber-400/35 bg-slate-950/90 p-4 text-xs text-slate-200 shadow-2xl backdrop-blur-xl">
+        <div className="animate-panel-reveal w-72 rounded-2xl border border-white/[0.1] bg-[#080e1d]/94 p-4 text-xs text-[#f5f2eb] shadow-[0_18px_48px_rgba(0,0,0,0.55)] backdrop-blur-2xl">
           <div className="flex items-start gap-2.5">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-            <div className="space-y-2">
-              <div className="font-medium text-amber-200">摄像头手势未启用</div>
-              <p className="leading-relaxed text-slate-300">{error.message}</p>
-              <div className="flex items-center gap-2 pt-1">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#e6d2ad]" strokeWidth={1.6} />
+            <div className="space-y-2.5">
+              <div className="font-medium text-[#f5f2eb]">手势镜头未开启</div>
+              <p className="leading-relaxed text-[#9aa7bc]">{error.message}</p>
+              <div className="flex items-center gap-2 pt-0.5">
                 <button
                   type="button"
                   onClick={onRetry}
-                  className="flex items-center gap-1 rounded-lg bg-amber-400/20 px-2.5 py-1 text-amber-100 transition hover:bg-amber-400/30"
+                  className="flex items-center gap-1 rounded-full bg-[#e6d2ad]/[0.16] px-3 py-1.5 text-[11px] font-medium text-[#f5ece0] transition hover:bg-[#e6d2ad]/[0.24]"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
+                  <RefreshCw className="h-3 w-3" strokeWidth={1.7} />
                   <span>重试</span>
                 </button>
                 <button
                   type="button"
                   onClick={onDismissError}
-                  className="rounded-lg bg-white/8 px-2.5 py-1 text-slate-300 transition hover:bg-white/15"
+                  className="rounded-full px-3 py-1.5 text-[11px] text-[#9aa7bc] transition hover:bg-white/[0.07] hover:text-[#f5f2eb]"
                 >
-                  仅用鼠标操作
+                  继续用鼠标
                 </button>
               </div>
             </div>

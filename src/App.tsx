@@ -315,11 +315,13 @@ export default function App() {
 
       {/* 整页文件拖拽上传遮罩 */}
       {draggingFiles && (
-        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm">
-          <div className="flex flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-amber-300/75 bg-amber-400/10 px-12 py-10 text-center">
-            <Upload className="h-10 w-10 text-amber-300" />
-            <div className="text-lg font-semibold text-amber-100">松手即可将照片挂上圣诞树</div>
-            <div className="text-xs text-slate-300">支持 JPG / PNG / WebP，支持一次拖入多张</div>
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#040814]/70 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-[#e6d2ad]/40 bg-[#080e1d]/88 px-10 py-8 text-center shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
+            <Upload className="h-7 w-7 text-[#e6d2ad]" strokeWidth={1.5} />
+            <div className="text-sm font-medium tracking-wide text-[#f5f2eb]">
+              松开以添加照片
+            </div>
+            <div className="text-xs text-[#9aa7bc]">支持多张图片同时拖入</div>
           </div>
         </div>
       )}

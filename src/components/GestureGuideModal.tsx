@@ -1,91 +1,89 @@
-import { Grab, Hand, MousePointerClick, MoveHorizontal, Sparkles, X } from 'lucide-react';
+import { Grab, Hand, MousePointerClick, MoveHorizontal, X } from 'lucide-react';
 
 interface GestureGuideModalProps {
   open: boolean;
   onClose: () => void;
 }
 
+const GESTURES = [
+  {
+    icon: Hand,
+    title: '张掌 / 挥手',
+    detail: '张掌保持 0.35 秒或横向挥手，将圣诞树挥散为飘浮相片云',
+  },
+  {
+    icon: Grab,
+    title: '握拳聚拢',
+    detail: '飘散状态下握拳保持 0.35 秒，粒子与相片重新汇聚为圣诞树',
+  },
+  {
+    icon: MoveHorizontal,
+    title: '移动旋转',
+    detail: '手掌左右或上下移动即可环绕视角，移开 1.5 秒后恢复缓慢自转',
+  },
+  {
+    icon: MousePointerClick,
+    title: '双指捏合',
+    detail: '拇指与食指捏合抓取焦点相片拉近观赏，松开双指平滑归位',
+  },
+] as const;
+
 export function GestureGuideModal({ open, onClose }: GestureGuideModalProps) {
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#03060f]/60 p-4 backdrop-blur-[3px]"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-3xl border border-white/15 bg-slate-950/95 p-6 shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="gesture-guide-title"
+        className="animate-panel-reveal w-full max-w-[440px] rounded-2xl border border-white/[0.09] bg-[#080e1d]/95 p-6 shadow-[0_24px_64px_rgba(0,0,0,0.6)] backdrop-blur-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-amber-300" />
-            <h2 className="text-lg font-semibold text-amber-100">手势与交互指南</h2>
-          </div>
+          <h2
+            id="gesture-guide-title"
+            className="text-[15px] font-medium tracking-[0.06em] text-[#f5f2eb]"
+          >
+            交互方式
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+            aria-label="关闭说明"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#9aa7bc] transition hover:bg-white/[0.08] hover:text-[#f5f2eb]"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" strokeWidth={1.6} />
           </button>
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
-            <div className="flex items-center gap-2 text-sm font-medium text-amber-200">
-              <Hand className="h-4 w-4" />
-              <span>张开手掌 / 快速挥手</span>
+        <div className="mt-4 divide-y divide-white/[0.07]">
+          {GESTURES.map(({ icon: Icon, title, detail }) => (
+            <div key={title} className="flex items-start gap-3.5 py-3.5 first:pt-2 last:pb-2">
+              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#e6d2ad]/[0.1] text-[#e6d2ad]">
+                <Icon className="h-3.5 w-3.5" strokeWidth={1.6} />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[13px] font-medium text-[#f5f2eb]">{title}</div>
+                <p className="mt-0.5 text-xs leading-relaxed text-[#9aa7bc]">{detail}</p>
+              </div>
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-              在圣诞树常态下张掌保持约 0.35 秒，或直接横向挥手，将整棵圣诞树挥散为满空飘浮的星云与相片海。
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
-            <div className="flex items-center gap-2 text-sm font-medium text-emerald-300">
-              <Grab className="h-4 w-4" />
-              <span>握拳聚拢</span>
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-              在空中飘散态下握紧拳头保持约 0.35 秒，所有粒子与相片会沿柔和轨迹重新汇聚成圣诞树。
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
-            <div className="flex items-center gap-2 text-sm font-medium text-sky-300">
-              <MoveHorizontal className="h-4 w-4" />
-              <span>手掌移动旋转</span>
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-              手掌在画面左右或上下移动时，3D 镜头会跟随平滑环绕旋转；放下手 1.5 秒后恢复自动悠闲旋转。
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
-            <div className="flex items-center gap-2 text-sm font-medium text-pink-300">
-              <MousePointerClick className="h-4 w-4" />
-              <span>双指捏合特写</span>
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-              将金色准星对准相片，拇指与食指捏合即可将相片拉至眼前放大观赏，松开双指平滑归位。
-            </p>
-          </div>
+          ))}
         </div>
 
-        <div className="mt-4 rounded-2xl border border-amber-300/15 bg-amber-300/5 px-4 py-3 text-xs text-slate-300">
-          <span className="font-medium text-amber-200">鼠标与键盘兜底：</span>
-          拖拽旋转视角 · 滚轮缩放距离 · 单击任意相片特写 · 按 <kbd className="rounded bg-white/10 px-1.5 py-0.5 text-amber-100">Space</kbd> 切换挥散与聚拢 · 按 <kbd className="rounded bg-white/10 px-1.5 py-0.5 text-amber-100">Esc</kbd> 退出特写。
-        </div>
-
-        <div className="mt-5 flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl bg-amber-400/20 px-5 py-2 text-sm font-medium text-amber-100 ring-1 ring-amber-300/40 transition hover:bg-amber-400/30"
-          >
-            知道了
-          </button>
+        <div className="mt-4 border-t border-white/[0.08] pt-4 text-[11px] leading-relaxed text-[#9aa7bc]/85">
+          鼠标与键盘：拖拽旋转 · 滚轮缩放 · 单击相片特写 ·{' '}
+          <kbd className="rounded border border-white/[0.12] bg-white/[0.04] px-1.5 py-0.5 text-[#f5f2eb]">
+            Space
+          </kbd>{' '}
+          挥散 / 聚拢 ·{' '}
+          <kbd className="rounded border border-white/[0.12] bg-white/[0.04] px-1.5 py-0.5 text-[#f5f2eb]">
+            Esc
+          </kbd>{' '}
+          退出特写
         </div>
       </div>
     </div>
