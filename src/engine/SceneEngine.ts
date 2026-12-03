@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ChristmasDecor } from '@/engine/ChristmasDecor';
 import { ParticleTree } from '@/engine/ParticleTree';
 import { PhotoCloud } from '@/engine/PhotoCloud';
 import { SnowSystem } from '@/engine/SnowSystem';
@@ -29,6 +30,7 @@ export class SceneEngine {
   private readonly rootGroup = new THREE.Group();
   private readonly backdrop: WinterBackdrop;
   private readonly particleTree: ParticleTree;
+  private readonly christmasDecor: ChristmasDecor;
   private readonly photoCloud: PhotoCloud;
   private readonly snowSystem: SnowSystem;
 
@@ -98,16 +100,17 @@ export class SceneEngine {
     // 场景实体
     this.backdrop = new WinterBackdrop();
     this.particleTree = new ParticleTree(28000);
+    this.christmasDecor = new ChristmasDecor();
     this.photoCloud = new PhotoCloud();
     this.snowSystem = new SnowSystem(1100);
 
-    this.rootGroup.add(this.particleTree.group, this.photoCloud.group);
+    this.rootGroup.add(this.particleTree.group, this.christmasDecor.group, this.photoCloud.group);
     this.scene.add(this.backdrop.group, this.rootGroup, this.snowSystem.points);
 
-    // 电影级泛光后处理（让金色流光带、宝石彩灯与八芒星绽放柔光而不冲白松叶）
+    // 电影级泛光后处理（收紧半径与高阈值，保持星点颗粒锐利不发糊）
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.46, 0.58, 0.62);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.28, 0.32, 0.78);
     this.composer.addPass(this.bloomPass);
 
     this.bindEvents();
@@ -265,6 +268,11 @@ export class SceneEngine {
 
     const targetMorph = this.mode === 'scattered' ? 1 : 0;
     this.particleTree.update(this.elapsedSec, dtSec, targetMorph);
+    this.christmasDecor.update(
+      this.elapsedSec,
+      this.particleTree.getCurrentMorph(),
+      this.particleTree.getCurrentBurst(),
+    );
     this.backdrop.update(this.elapsedSec, this.particleTree.getCurrentMorph());
     this.photoCloud.update(this.elapsedSec, dtSec, this.mode, this.camera);
     this.snowSystem.update(this.elapsedSec);
@@ -361,6 +369,7 @@ export class SceneEngine {
 
     this.backdrop.dispose();
     this.particleTree.dispose();
+    this.christmasDecor.dispose();
     this.photoCloud.dispose();
     this.snowSystem.dispose();
     this.composer.dispose();

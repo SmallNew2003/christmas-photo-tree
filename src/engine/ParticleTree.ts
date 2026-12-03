@@ -36,18 +36,18 @@ const CORE_FRAGMENT = /* glsl */ `
     float ndotv = clamp(abs(dot(normalize(vNormalDir), normalize(vViewDir))), 0.0, 1.0);
     float rim = pow(1.0 - ndotv, 2.2);
 
-    // 配合 8 层松枝的明暗层次带
-    float tierShade = 0.78 + 0.22 * sin(vHeightNorm * 50.265);
-    vec3 deepSpruce = vec3(0.008, 0.052, 0.042);
-    vec3 richEmerald = vec3(0.024, 0.135, 0.095);
-    vec3 warmCrown = vec3(0.18, 0.15, 0.055);
+    // 配合 8 层松枝的明暗层次带与细腻针叶纹理感（饱满立体而不糊）
+    float tierShade = 0.72 + 0.28 * sin(vHeightNorm * 50.265);
+    vec3 deepSpruce = vec3(0.012, 0.075, 0.056);
+    vec3 richEmerald = vec3(0.032, 0.19, 0.125);
+    vec3 warmCrown = vec3(0.2, 0.16, 0.055);
 
-    vec3 col = mix(deepSpruce, richEmerald, vHeightNorm * 0.72 + rim * 0.45) * tierShade;
+    vec3 col = mix(deepSpruce, richEmerald, vHeightNorm * 0.68 + rim * 0.5) * tierShade;
     // 顶部受星光映照、内部泛起隐约暖意
-    col += warmCrown * pow(vHeightNorm, 2.4) * (0.55 + 0.15 * sin(uTime * 1.8));
-    col += vec3(0.04, 0.24, 0.18) * rim * 0.52;
+    col += warmCrown * pow(vHeightNorm, 2.5) * (0.48 + 0.12 * sin(uTime * 1.8));
+    col += vec3(0.05, 0.30, 0.21) * rim * 0.58;
 
-    float alpha = mix(0.68, 0.24, rim) * fade * smoothstep(0.0, 0.06, vHeightNorm);
+    float alpha = mix(0.86, 0.32, rim) * fade * smoothstep(0.0, 0.05, vHeightNorm);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -104,10 +104,10 @@ const VERTEX_SHADER = /* glsl */ `
     float twinkleSpeed = aKind > 1.5 ? 3.5 : (aKind > 0.5 ? 2.2 : 1.15);
     float twinkle = (0.64 + 0.36 * sin(uTime * twinkleSpeed + aPhase * 3.2)) * waveChase;
 
-    float sizeScale = mix(1.0, 1.32, m);
-    float kindSizeBoost = aKind > 1.5 ? 1.48 : (aKind > 0.5 ? 1.14 : 0.86);
-    float pointSize = aSize * kindSizeBoost * sizeScale * (0.86 + 0.28 * twinkle) * uPixelRatio * (27.0 / max(2.0, -mvPosition.z));
-    gl_PointSize = clamp(pointSize, 1.6, 28.0);
+    float sizeScale = mix(1.0, 1.45, m);
+    float kindSizeBoost = aKind > 1.5 ? 1.32 : (aKind > 0.5 ? 0.96 : 0.68);
+    float pointSize = aSize * kindSizeBoost * sizeScale * (0.86 + 0.24 * twinkle) * uPixelRatio * (14.5 / max(2.2, -mvPosition.z));
+    gl_PointSize = clamp(pointSize, 1.3, 14.5);
 
     vColor = aColor;
     vTwinkle = twinkle;
@@ -125,16 +125,25 @@ const FRAGMENT_SHADER = /* glsl */ `
     float d = length(uv);
     if (d > 0.5) discard;
 
-    float core = exp(-d * d * 26.0);
-    float halo = smoothstep(0.5, 0.0, d) * 0.46;
-    float shape = clamp(core + halo, 0.0, 1.0);
+    // 锐利精致的星芒核心 + 克制微晕，彻底消除大光斑发糊感
+    float core = exp(-d * d * 52.0);
+    float tightHalo = exp(-d * d * 14.0) * 0.30;
 
-    // 松针保持高饱和丰润翠绿不发白；金色丝带与彩色灯珠璀璨绚烂
-    float brightness = vKind > 1.5 ? 1.32 : (vKind > 0.5 ? 0.96 : 0.42);
-    float alphaGain = vKind > 1.5 ? 0.88 : (vKind > 0.5 ? 0.62 : 0.24);
-    float hotCore = vKind > 1.5 ? 0.26 : (vKind > 0.5 ? 0.14 : 0.01);
+    // 彩灯附带细腻十字星芒闪光
+    float crossRay = 0.0;
+    if (vKind > 1.5) {
+      float rayH = exp(-abs(uv.y) * 28.0) * exp(-abs(uv.x) * 7.5);
+      float rayV = exp(-abs(uv.x) * 28.0) * exp(-abs(uv.y) * 7.5);
+      crossRay = max(rayH, rayV) * 0.42;
+    }
 
-    vec3 finalColor = vColor * brightness * (0.80 + 0.34 * vTwinkle) + vec3(core * hotCore);
+    float shape = clamp(core + tightHalo + crossRay, 0.0, 1.0);
+
+    float brightness = vKind > 1.5 ? 1.28 : (vKind > 0.5 ? 0.95 : 0.52);
+    float alphaGain = vKind > 1.5 ? 0.92 : (vKind > 0.5 ? 0.72 : 0.42);
+    float hotCore = vKind > 1.5 ? 0.34 : (vKind > 0.5 ? 0.16 : 0.02);
+
+    vec3 finalColor = vColor * brightness * (0.82 + 0.32 * vTwinkle) + vec3(core * hotCore);
 
     gl_FragColor = vec4(finalColor, shape * alphaGain);
   }
@@ -440,6 +449,10 @@ export class ParticleTree {
 
   getCurrentMorph(): number {
     return this.morphValue;
+  }
+
+  getCurrentBurst(): number {
+    return this.burstValue;
   }
 
   dispose(): void {

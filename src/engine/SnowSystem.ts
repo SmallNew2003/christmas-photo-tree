@@ -17,7 +17,7 @@ const SNOW_VERTEX = /* glsl */ `
 
     vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPos;
-    gl_PointSize = clamp(aSize * uPixelRatio * (44.0 / max(2.0, -mvPos.z)), 1.5, 16.0);
+    gl_PointSize = clamp(aSize * uPixelRatio * (30.0 / max(2.2, -mvPos.z)), 1.3, 10.5);
   }
 `;
 
@@ -26,8 +26,8 @@ const SNOW_FRAGMENT = /* glsl */ `
     vec2 uv = gl_PointCoord - vec2(0.5);
     float d = length(uv);
     if (d > 0.5) discard;
-    float alpha = smoothstep(0.5, 0.08, d) * 0.58;
-    gl_FragColor = vec4(0.88, 0.95, 1.0, alpha);
+    float alpha = smoothstep(0.48, 0.12, d) * 0.62;
+    gl_FragColor = vec4(0.90, 0.96, 1.0, alpha);
   }
 `;
 
